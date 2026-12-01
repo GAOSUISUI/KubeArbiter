@@ -60,6 +60,11 @@
           <div class="sub">待审批 / 队列中 / 运行中</div>
         </div>
         <div class="stat">
+          <div class="label">运行 Pod</div>
+          <div class="value">{{ overview.cluster.pods }}</div>
+          <div class="sub">跨 {{ overview.cluster.nodes_total }} 个节点</div>
+        </div>
+        <div class="stat">
           <div class="label">开放事件</div>
           <div class="value">{{ overview.incidents.open }}</div>
           <div class="sub">
