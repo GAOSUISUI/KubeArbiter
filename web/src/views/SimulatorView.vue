@@ -7,7 +7,7 @@
       </p>
     </div>
 
-    <div class="grid-2">
+    <div class="grid-2 sim-grid">
       <!-- 输入 -->
       <section class="panel">
         <h3>Workload</h3>
@@ -286,7 +286,7 @@
                 <div class="bar-track">
                   <div class="bar-fill" :style="{ width: c.pct + '%', background: c.color }"></div>
                 </div>
-                <span class="v">{{ c.contribution.toFixed(1) }}</span>
+                <span class="v">{{ c.contribution.toFixed(2) }}</span>
                 <span class="small muted w">{{ (c.weight * 100).toFixed(0) }}% × {{ c.score.toFixed(2) }}</span>
               </div>
             </div>
@@ -337,6 +337,13 @@
     </div>
   </div>
 </template>
+
+<style scoped>
+/* 输入栏与结果栏等高，避免左短右长造成视觉错位 */
+.sim-grid {
+  align-items: stretch;
+}
+</style>
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
@@ -780,7 +787,7 @@ function draw() {
         type: 'bar',
         barWidth: 18,
         data: rows.map(r => ({
-          value: +r.score.toFixed(2),
+          value: +r.score.toFixed(4),
           name: r.node,
           itemStyle: {
             color: r.node === d.chosen_node ? '#27c281' : '#7aa2f7',
@@ -791,7 +798,7 @@ function draw() {
           show: true,
           position: 'right',
           color: '#e6e8ec',
-          formatter: (p: any) => Number(p.value).toFixed(1)
+          formatter: (p: any) => Number(p.value).toFixed(2)
         }
       }
     ]
@@ -808,7 +815,7 @@ function drawContrib(rows: NodeScore[]) {
     tooltip: {
       trigger: 'axis',
       axisPointer: { type: 'shadow' },
-      valueFormatter: (v: any) => Number(v).toFixed(1)
+      valueFormatter: (v: any) => Number(v).toFixed(2)
     },
     legend: {
       type: 'scroll',

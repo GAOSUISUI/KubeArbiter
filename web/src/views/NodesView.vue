@@ -147,7 +147,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { api, ageSeconds, cores, gib, type NodeItem } from '../api'
+import { api, ageSeconds, cores, gib, pct, type NodeItem } from '../api'
 import { useChart } from '../lib/chart'
 
 interface Sample {
