@@ -17,8 +17,9 @@
 | Kubernetes 集群（kubeadm） | v1.37.2，4 节点 | 2026-12-01 | `kubectl get nodes` → ka-cp1（control-plane）/ ka-w1 / ka-w2 / ka-w3 均 Ready，v1.37.2 |
 | containerd | 2.2.1 | 2026-11-23 | 节点 `CONTAINER-RUNTIME` 列 → `containerd://2.2.1` |
 | Flannel | v0.28.11 | 2026-12-01 | `kubectl -n kube-flannel get ds` → 4/4 READY |
-| arbiter-api 镜像 | `docker.io/kubearbiter/arbiter-api:0.9.12`（单层 OCI，内嵌 Vue 控制台 + AIOps 底座 + 负载预测 + GPU/gang 调度 + 网络带宽/IP 容量；评分拆解贡献条与悬浮提示统一两位小数，manifest `sha256:4c0117b89469a76bb1e1708edd58e1b43b21a0bbd3b7f7c0c1732b2379a5d3e3`） | 2026-12-01 | 四节点 ctr import 后 `kubectl set image` 滚动更新成功，Pod Running，API 200，bundle `index-Cv2qZjHJ.js` |
-| 上一版镜像 | `docker.io/kubearbiter/arbiter-api:0.9.11`，manifest `sha256:bf7291cc7d3d14ded44b480145639dc2098407b12c9aef50b29fb194df72e1ea`，2026-12-01 部署 | 2026-12-01 | 候选节点条形图分数 toFixed(1)→toFixed(2)，数据精度 4 位小数 |
+| arbiter-api 镜像 | `docker.io/kubearbiter/arbiter-api:0.9.13`（单层 OCI，内嵌 Vue 控制台 + AIOps 底座 + 负载预测 + GPU/gang 调度 + 网络带宽/IP 容量；贡献算式因数精度提升——权重 1 位小数、得分 4 位小数，算式可肉眼核对，manifest `sha256:23bb68dac587a43337cb7a327d67aa91ee642b6065144b3c6747d1c1fb5f9c19`） | 2026-12-01 | 四节点 ctr import 后 `kubectl set image` 滚动更新成功，Pod Running，API 200，bundle `index-BGqmvDS0.js` |
+| 上一版镜像 | `docker.io/kubearbiter/arbiter-api:0.9.12`，manifest `sha256:4c0117b89469a76bb1e1708edd58e1b43b21a0bbd3b7f7c0c1732b2379a5d3e3`，2026-12-01 部署 | 2026-12-01 | 评分拆解贡献条与悬浮提示统一两位小数 |
+| 更早版本 | `docker.io/kubearbiter/arbiter-api:0.9.11`，manifest `sha256:bf7291cc7d3d14ded44b480145639dc2098407b12c9aef50b29fb194df72e1ea`，2026-12-01 部署 | 2026-12-01 | 候选节点条形图分数 toFixed(1)→toFixed(2)，数据精度 4 位小数 |
 | 更早版本 | `docker.io/kubearbiter/arbiter-api:0.9.10`，manifest `sha256:14c58b48…`，2026-12-01 部署 | 2026-12-01 | 修复 NodesView 缺 `pct` 导入导致的节点与容量页全白（P4 引入的 TypeError）；模拟页 `.sim-grid` 两栏 stretch 等高 |
 | 早期版本 | `docker.io/kubearbiter/arbiter-api:0.9.9`，manifest `sha256:4b47fb0da93743e707edaa80bfda369b773821004867d6a05bb4a78fc1031b43`，2026-12-01 部署 | 2026-12-01 | 监控大盘数字卡 8 张（新增「运行 Pod」），异常事件页含时间范围筛选；从本版起镜像引用自带 `docker.io` 前缀 |
 | 更早版本（0.9.8） | `docker.io/kubearbiter/arbiter-api:0.9.8`，manifest `sha256:fade888ffce66951e62e9ae11740c9edbb578fd422445a4f8a1a2ff96162ad4f`，2026-12-01 部署 | 2026-12-01 | 新增监控大盘「等待任务」卡与异常事件时间范围筛选；导入时曾因缺 `docker.io` 前缀出现 ImagePullBackOff，补 `ctr images tag` 后恢复 |
