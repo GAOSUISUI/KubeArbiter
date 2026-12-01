@@ -287,7 +287,7 @@
                   <div class="bar-fill" :style="{ width: c.pct + '%', background: c.color }"></div>
                 </div>
                 <span class="v">{{ c.contribution.toFixed(2) }}</span>
-                <span class="small muted w">{{ (c.weight * 100).toFixed(0) }}% × {{ c.score.toFixed(2) }}</span>
+                <span class="small muted w">{{ (c.weight * 100).toFixed(1) }}% × {{ c.score.toFixed(4) }}</span>
               </div>
             </div>
             <p class="hint">贡献 = 权重 × 维度得分，累加后与综合分（0–100）近似对应。点击图表或表格可切换节点。</p>
