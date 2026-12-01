@@ -43,6 +43,7 @@ func cv2(a, b float64) float64 {
 
 // dominantShare 返回资源向量在容量上的主导份额 max_r(x_r / C_r)。
 // GPU 容量为 0 的集群该维不参与（避免除零），即 GPU 公平维只在有卡的集群激活。
+// NetMbps 同理：0 表示"未声明=不限"，该维不参与主导份额。
 func dominantShare(x, capacity Resources) float64 {
 	var s float64
 	if capacity.CPUMilli > 0 {
@@ -53,6 +54,9 @@ func dominantShare(x, capacity Resources) float64 {
 	}
 	if capacity.GPU > 0 {
 		s = math.Max(s, float64(x.GPU)/float64(capacity.GPU))
+	}
+	if capacity.NetMbps > 0 {
+		s = math.Max(s, float64(x.NetMbps)/float64(capacity.NetMbps))
 	}
 	return s
 }
@@ -173,12 +177,25 @@ func filterNode(ctx ClusterContext, wl Workload, n Node) (bool, ReasonCode, map[
 	}
 
 	d := wl.Requests
-	if remaining := n.Allocatable.Sub(n.Requested); !d.FitsIn(remaining) {
-		// 不足的维度可能不止一个，按 CPU → 内存 → GPU 的固定顺序报因，保证原因确定。
+	remaining := n.Allocatable.Sub(n.Requested)
+	// 带宽维只在节点声明过容量时参与可行性判定（未声明 = 不限）；
+	// IP 容量按"单副本都放不下"判定，gang 的部分装箱由 PlaceGang 的 cap 负责。
+	netChecked := n.Allocatable.NetMbps > 0
+	fits := d.CPUMilli <= remaining.CPUMilli && d.MemBytes <= remaining.MemBytes &&
+		d.GPU <= remaining.GPU && (!netChecked || d.NetMbps <= remaining.NetMbps) &&
+		(n.MaxPods <= 0 || n.IPUsedPods+1 <= n.MaxPods)
+	if !fits {
+		// 不足的维度可能不止一个，按 CPU → 内存 → GPU → NET → IP 的固定顺序报因，保证原因确定。
 		if d.CPUMilli > remaining.CPUMilli {
 			return false, ReasonInsufficientCPU, map[string]any{
 				"remaining_cpu_milli": remaining.CPUMilli,
 				"request_cpu_milli":   d.CPUMilli,
+			}
+		}
+		if d.MemBytes > remaining.MemBytes {
+			return false, ReasonInsufficientMemory, map[string]any{
+				"remaining_mem_bytes": remaining.MemBytes,
+				"request_mem_bytes":   d.MemBytes,
 			}
 		}
 		if d.GPU > remaining.GPU {
@@ -187,9 +204,16 @@ func filterNode(ctx ClusterContext, wl Workload, n Node) (bool, ReasonCode, map[
 				"request_gpu":   d.GPU,
 			}
 		}
-		return false, ReasonInsufficientMemory, map[string]any{
-			"remaining_mem_bytes": remaining.MemBytes,
-			"request_mem_bytes":   d.MemBytes,
+		if netChecked && d.NetMbps > remaining.NetMbps {
+			return false, ReasonInsufficientNet, map[string]any{
+				"remaining_net_mbps": remaining.NetMbps,
+				"request_net_mbps":   d.NetMbps,
+			}
+		}
+		return false, ReasonInsufficientIP, map[string]any{
+			"max_pods": n.MaxPods,
+			"ip_used":  n.IPUsedPods,
+			"ip_free":  n.MaxPods - n.IPUsedPods,
 		}
 	}
 
@@ -234,15 +258,24 @@ func filterNode(ctx ClusterContext, wl Workload, n Node) (bool, ReasonCode, map[
 
 	if wl.TenantID != "" {
 		if ts, ok := ctx.Tenants[wl.TenantID]; ok && !ts.Quota.IsZero() {
+			// 逐维检查且每维仅在 hard > 0 时生效：quota 的 0 表示"不限"，
+			// 不能因为某维没有配额行就拒绝带该维 request 的负载（GPU/带宽同理）。
+			q := ts.Quota
 			after := ts.Allocated.Add(wl.Demand())
-			if !after.FitsIn(ts.Quota) {
+			over := (q.CPUMilli > 0 && after.CPUMilli > q.CPUMilli) ||
+				(q.MemBytes > 0 && after.MemBytes > q.MemBytes) ||
+				(q.GPU > 0 && after.GPU > q.GPU) ||
+				(q.NetMbps > 0 && after.NetMbps > q.NetMbps)
+			if over {
 				return false, ReasonTenantQuotaExceeded, map[string]any{
 					"quota_cpu_milli": ts.Quota.CPUMilli,
 					"quota_mem_bytes": ts.Quota.MemBytes,
 					"quota_gpu":       ts.Quota.GPU,
+					"quota_net_mbps":  ts.Quota.NetMbps,
 					"after_cpu_milli": after.CPUMilli,
 					"after_mem_bytes": after.MemBytes,
 					"after_gpu":       after.GPU,
+					"after_net_mbps":  after.NetMbps,
 				}
 			}
 		}
@@ -357,13 +390,17 @@ func scoreNode(ctx ClusterContext, wl Workload, n Node, w Weights, totalWeight f
 	}
 	sBalance := 1 - clamp01(cv2(postCPU, postMem))
 
-	// 打包偏好：GPU 维在容量 > 0 时并入平均，偏好"放完后剩得少"的节点；
-	// 无卡集群与原口径完全一致。
+	// 打包偏好：GPU / 带宽维在容量 > 0 时并入平均，偏好"放完后剩得少"的节点；
+	// 无卡且未声明带宽的集群与原口径完全一致。
 	packSum := ratio(residual.CPUMilli, a.CPUMilli) + ratio(residual.MemBytes, a.MemBytes)
 	packDims := 2.0
 	if a.GPU > 0 {
 		packSum += ratio(residual.GPU, a.GPU)
-		packDims = 3
+		packDims++
+	}
+	if a.NetMbps > 0 {
+		packSum += ratio(residual.NetMbps, a.NetMbps)
+		packDims++
 	}
 	sPack := 1 - clamp01(packSum/packDims)
 

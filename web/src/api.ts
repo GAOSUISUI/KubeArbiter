@@ -5,6 +5,8 @@ export interface Resources {
   mem_bytes: number
   // GPU 整卡数（nvidia.com/gpu）；无卡集群恒为 0。
   gpu: number
+  // 出口带宽 Mbps；0 表示未声明 = 不限（节点注解 kubearbiter.io/net-egress-mbps）。
+  net_mbps: number
 }
 
 export type WeightKey = 's_cpu' | 's_mem' | 's_balance' | 's_pack' | 's_load' | 's_fair' | 's_frag'
@@ -80,6 +82,10 @@ export interface NodeItem {
   usage_known: boolean
   pod_count: number
   topology: Record<string, string>
+  // Pod IP 容量口径；max_pods=0 表示未知。
+  max_pods: number
+  ip_used: number
+  ip_usage_ratio: number
 }
 
 export interface NodeListResp {

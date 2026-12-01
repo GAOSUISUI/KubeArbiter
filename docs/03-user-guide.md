@@ -140,6 +140,14 @@ informer / kubelet 指标
 - 执行边界：当前执行器只支持单节点注入，分布到多节点的 gang 决策在"提交执行"时会被 `GANG_NOT_EXECUTABLE` 拒绝；多节点批量注入留待后续阶段。
 - 算法口径与无 GPU 环境的验证方式详见 `docs/06-ai-scheduling.md`。
 
+### 3.10 高性能网络（带宽与 IP 容量）
+
+- 带宽建模：节点通过注解 `kubearbiter.io/net-egress-mbps` 声明出口带宽（Mbps）；未声明 = 不限。负载可申请 `net_mbps`，调度器对声明过带宽的节点做可行性判断（不足报 `INSUFFICIENT_NET`），并把带宽余量并入打包评分与 DRF 主导份额。
+- Pod IP 容量感知：节点 IP 容量取注解 `kubearbiter.io/max-pods`（缺省 allocatable.pods，kubeadm 默认 110）。IP 已满的节点拒绝新 Pod（`INSUFFICIENT_IP_CAPACITY`）；gang 装箱不超过单节点 IP 余量。节点页显示每节点 IP 使用率。
+- 配额：`quotas` 表增加 `resource='net'` 行（hard 单位 Mbps，0 = 不限）；配额逐维仅在 hard > 0 时生效。
+- 不做流量采集与限速落地（范围红线）：带宽是声明式 request，输出仍是决策与建议，不触碰 CNI/TC。
+- 口径与验证方式详见 `docs/07-network.md`。
+
 ---
 
 ## 4. 控制台使用指南

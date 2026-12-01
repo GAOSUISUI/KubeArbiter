@@ -8,6 +8,8 @@ import (
 	"context"
 	"fmt"
 	"sort"
+	"strconv"
+	"strings"
 	"time"
 
 	corev1 "k8s.io/api/core/v1"
@@ -57,6 +59,10 @@ type NodeView struct {
 	Taints     []schedcore.Taint
 	HostPorts  map[int32]string
 	Topology   map[string]string
+	// MaxPods 是 Pod IP 容量（注解优先，缺省 Allocatable["pods"]）；0 表示未知（不检查）。
+	MaxPods int64
+	// IPUsedPods 是占用 Pod IP 的 Pod 数（PodCount − hostNetwork Pod）。
+	IPUsedPods int64
 	// TenantUsage 是该节点上按命名空间租户标签聚合的 request 之和，供节点级 DRF 试算使用。
 	TenantUsage map[string]schedcore.Resources
 }
@@ -171,7 +177,9 @@ func (v *View) Snapshot(now time.Time) (Snapshot, error) {
 			HostPorts:     make(map[int32]string),
 			Topology:      nodeTopology(node),
 			TenantUsage:   make(map[string]schedcore.Resources),
+			MaxPods:       nodeMaxPods(node),
 		}
+		nv.Allocatable.NetMbps = nodeNetMbps(node)
 		// 指标可能缺某个节点（如 kubelet 暂不可达）：只标记该节点未知，整个快照仍可用。
 		if v.metrics != nil {
 			if usage, _, ok := v.metrics.NodeUsage(node.Name); ok {
@@ -208,6 +216,10 @@ func (v *View) Snapshot(now time.Time) (Snapshot, error) {
 		}
 		nv.Requested = nv.Requested.Add(pv.Requests)
 		nv.PodCount++
+		// hostNetwork Pod 直接使用节点网络栈，不占用 podCIDR 的 Pod IP。
+		if !pod.Spec.HostNetwork {
+			nv.IPUsedPods++
+		}
 		// 已调度 Pod 按所属命名空间的租户标签累计用量；未归属租户的资源不计入公平性。
 		if tenant := tenantByNS[pod.Namespace]; tenant != "" {
 			out.TenantUsage[tenant] = out.TenantUsage[tenant].Add(pv.Requests)
@@ -248,6 +260,40 @@ func nodeReady(node *corev1.Node) bool {
 
 // GPUResourceName 是 NVIDIA 设备插件上报的 extended resource；无卡节点该值为 0。
 const GPUResourceName = corev1.ResourceName("nvidia.com/gpu")
+
+// NetCapacityAnnotation 声明节点出口带宽（Mbps）；未打注解 = 不限。
+// 带宽不建模为 allocatable 扩展资源，避免触碰 CNI / 网络底层红线。
+const NetCapacityAnnotation = "kubearbiter.io/net-egress-mbps"
+
+// MaxPodsAnnotation 显式声明节点 Pod IP 容量；未打注解时取 Allocatable["pods"]。
+const MaxPodsAnnotation = "kubearbiter.io/max-pods"
+
+// nodeMaxPods 返回节点可容纳的最大 Pod 数：优先取注解，缺省取 Allocatable["pods"]
+// （kubelet 已按 maxPods 配置算好，kubeadm 默认 110）；两者都缺时为 0（不检查）。
+func nodeMaxPods(node *corev1.Node) int64 {
+	if v, ok := node.Annotations[MaxPodsAnnotation]; ok {
+		if n, err := strconv.ParseInt(strings.TrimSpace(v), 10, 64); err == nil && n > 0 {
+			return n
+		}
+	}
+	if q, ok := node.Status.Allocatable[corev1.ResourcePods]; ok {
+		return q.Value()
+	}
+	return 0
+}
+
+// nodeNetMbps 从注解读取出口带宽；缺失或非法值返回 0（不限）。
+func nodeNetMbps(node *corev1.Node) int64 {
+	v, ok := node.Annotations[NetCapacityAnnotation]
+	if !ok {
+		return 0
+	}
+	n, err := strconv.ParseInt(strings.TrimSpace(v), 10, 64)
+	if err != nil || n < 0 {
+		return 0
+	}
+	return n
+}
 
 func resources(list corev1.ResourceList) schedcore.Resources {
 	var r schedcore.Resources

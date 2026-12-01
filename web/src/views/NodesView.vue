@@ -59,6 +59,7 @@
           <strong>{{ n.name }}</strong>
           <span class="chip" :class="n.ready ? 'ok' : 'bad'">{{ n.ready ? 'Ready' : 'NotReady' }}</span>
           <span v-if="n.allocatable.gpu > 0" class="chip info">GPU {{ n.allocatable.gpu }} 卡</span>
+          <span v-if="n.allocatable.net_mbps > 0" class="chip info">{{ n.allocatable.net_mbps }} Mbps</span>
           <span style="flex: 1"></span>
           <span class="muted small">{{ n.pod_count }} pods</span>
         </div>
@@ -114,6 +115,10 @@
             <span class="k">可分配内存</span><span>{{ gib(current.allocatable.mem_bytes) }} GiB</span>
             <span v-if="current.allocatable.gpu > 0" class="k">可分配 GPU</span>
             <span v-if="current.allocatable.gpu > 0">{{ current.allocatable.gpu }} 卡</span>
+            <span v-if="current.allocatable.net_mbps > 0" class="k">出口带宽</span>
+            <span v-if="current.allocatable.net_mbps > 0">{{ current.allocatable.net_mbps }} Mbps（未声明 = 不限）</span>
+            <span v-if="current.max_pods > 0" class="k">Pod IP 容量</span>
+            <span v-if="current.max_pods > 0">{{ current.ip_used }} / {{ current.max_pods }}（{{ pct(current.ip_usage_ratio) }}）</span>
             <span class="k">已请求 CPU</span><span>{{ cores(current.requested.cpu_milli) }} C</span>
             <span class="k">已请求内存</span><span>{{ gib(current.requested.mem_bytes) }} GiB</span>
             <span class="k">请求率</span>
@@ -205,8 +210,8 @@ const totalUsage = computed(() =>
   nodes.value
     .filter(n => n.usage_known)
     .reduce(
-      (a, n) => ({ cpu_milli: a.cpu_milli + n.usage.cpu_milli, mem_bytes: a.mem_bytes + n.usage.mem_bytes, gpu: a.gpu + n.usage.gpu }),
-      { cpu_milli: 0, mem_bytes: 0, gpu: 0 }
+      (a, n) => ({ cpu_milli: a.cpu_milli + n.usage.cpu_milli, mem_bytes: a.mem_bytes + n.usage.mem_bytes, gpu: a.gpu + n.usage.gpu, net_mbps: a.net_mbps + n.usage.net_mbps }),
+      { cpu_milli: 0, mem_bytes: 0, gpu: 0, net_mbps: 0 }
     )
 )
 const metricsAge = computed(() => ageSeconds(metricsAt.value))

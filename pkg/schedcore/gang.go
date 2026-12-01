@@ -84,6 +84,13 @@ func PlaceGang(ctx ClusterContext, wl Workload, w Weights, minAvailable int) (De
 		if req.GPU > 0 {
 			cap = minInt(cap, int(remaining.GPU/req.GPU))
 		}
+		if req.NetMbps > 0 {
+			cap = minInt(cap, int(remaining.NetMbps/req.NetMbps))
+		}
+		// IP 不是 Resources 维，单独 cap：假定每个副本占用一个 Pod IP。
+		if n.MaxPods > 0 {
+			cap = minInt(cap, int(n.MaxPods-n.IPUsedPods))
+		}
 		if cap <= 0 {
 			continue
 		}

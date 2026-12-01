@@ -285,6 +285,20 @@ replicas_suggested = max(1, ceil(1.2 × C_peak / c*))
 
 ---
 
+## 5A. 扩展资源与网络维度（P3/P4 增补）
+
+P3（GPU）与 P4（带宽、IP 容量）对上述核心口径做如下增补，其余不变：
+
+1. **资源维度**：`Resources = {cpu_milli, mem_bytes, gpu, net_mbps}`。GPU 为整卡数（extended resource `nvidia.com/gpu`）；`net_mbps` 为出口带宽 Mbps，**0 表示"未声明 = 不限"**（容量来源为节点注解 `kubearbiter.io/net-egress-mbps`）。
+2. **硬过滤顺序**：CPU → 内存 → GPU → NET → IP。新原因码 `INSUFFICIENT_GPU` / `INSUFFICIENT_NET` / `INSUFFICIENT_IP_CAPACITY`。带宽维仅在节点声明容量时参与判定；IP 容量按"单副本都放不下"判定（`IPUsedPods + 1 > MaxPods`），多副本的部分装箱由 gang 装箱 cap 处理。IP 容量取注解 `kubearbiter.io/max-pods` 优先，缺省 `Allocatable["pods"]`；hostNetwork Pod 不占 IP。
+3. **主导份额**：`s_i = max_r(x_ir / C_r)` 的维度集合仅在 `C_r > 0` 时包含该维（GPU/带宽容量为 0 的集群不参与，避免除零与语义误判）。
+4. **s_pack**：打包剩余比在容量 > 0 的维度上取平均（2–4 维），未声明的维不参与。
+5. **租户配额**：`quotas.resource ∈ {cpu, memory, gpu, net}`，**逐维检查且每维仅在 hard > 0 时生效**——0 表示"不限"，不会因缺配额行而拒绝带该维 request 的负载。
+6. **gang 放置**：`PlaceGang` 在七维评分排序后贪心装箱，每节点副本上限 = 各维 `floor(余量/单副本)` 与 IP 余量的最小值；总量 ≥ `min_available` 才成功，否则整体 `NO_CANDIDATE` 并在 evidence 记 `total_feasible`。
+7. **evidence `schema_version`**：P3 起为 2，P4 起为 3（字段集变化时递增，历史决策保持原样不重写）。
+
+---
+
 ## 6. 渐进式发布判定
 
 ### 6.1 状态机

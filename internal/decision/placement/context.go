@@ -31,6 +31,8 @@ func BuildContext(snap capacity.Snapshot, tenants map[string]schedcore.TenantSta
 			HostPorts:     n.HostPorts,
 			Topology:      n.Topology,
 			TenantUsage:   cloneTenantUsage(n.TenantUsage),
+			MaxPods:       n.MaxPods,
+			IPUsedPods:    n.IPUsedPods,
 		})
 
 		// 只有可参与调度的节点才计入可仲裁容量。

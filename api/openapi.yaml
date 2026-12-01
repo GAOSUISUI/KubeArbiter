@@ -1467,6 +1467,8 @@ components:
         - INSUFFICIENT_CPU
         - INSUFFICIENT_MEMORY
         - INSUFFICIENT_GPU
+        - INSUFFICIENT_NET
+        - INSUFFICIENT_IP_CAPACITY
         - TAINT_NOT_TOLERATED
         - NODE_SELECTOR_MISMATCH
         - AFFINITY_MISMATCH
@@ -1521,10 +1523,10 @@ components:
       required: [tenant_id, resource, hard, fair_share, min_share]
       properties:
         tenant_id: { type: string, format: uuid }
-        resource: { type: string, enum: [cpu, memory, gpu] }
+        resource: { type: string, enum: [cpu, memory, gpu, net] }
         hard:
           type: integer
-          description: cpu 为 millicore，memory 为 byte，gpu 为整卡数
+          description: cpu 为 millicore，memory 为 byte，gpu 为整卡数，net 为 Mbps
         fair_share:
           type: number
           minimum: 0
@@ -1566,10 +1568,22 @@ components:
         host_ports:
           type: array
           items: { type: integer }
+        max_pods:
+          type: integer
+          format: int64
+          description: Pod IP 容量（注解优先，缺省 Allocatable["pods"]）；0 表示未知
+        ip_used:
+          type: integer
+          format: int64
+          description: 占用 Pod IP 的 Pod 数（PodCount − hostNetwork Pod）
+        ip_usage_ratio:
+          type: number
+          nullable: true
+          description: IP 使用率；max_pods=0 时为 null
 
     ResourcePair:
       type: object
-      required: [cpu_milli, mem_bytes, gpu]
+      required: [cpu_milli, mem_bytes, gpu, net_mbps]
       properties:
         cpu_milli: { type: integer, format: int64 }
         mem_bytes: { type: integer, format: int64 }
@@ -1577,6 +1591,10 @@ components:
           type: integer
           format: int64
           description: GPU 整卡数（extended resource nvidia.com/gpu）；无卡集群恒为 0
+        net_mbps:
+          type: integer
+          format: int64
+          description: 出口带宽 Mbps；0 表示未声明 = 不限（节点注解 kubearbiter.io/net-egress-mbps）
 
     TenantCapacity:
       type: object

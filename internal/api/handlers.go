@@ -560,7 +560,7 @@ func simulatePlacement(d Deps) gin.HandlerFunc {
 		}
 
 		evidence := map[string]any{
-			"schema_version":      2,
+			"schema_version":      3,
 			"weights":             weights,
 			"fairness_mode":       fairnessMode,
 			"policy_id":           policy.ID,
@@ -626,7 +626,7 @@ func validateSimulate(req simulateRequest) []ErrorDetail {
 	if req.Workload.Replicas < 1 {
 		details = append(details, ErrorDetail{Field: "workload.replicas", Reason: "至少为 1"})
 	}
-	if req.Workload.Requests.CPUMilli < 0 || req.Workload.Requests.MemBytes < 0 || req.Workload.Requests.GPU < 0 {
+	if req.Workload.Requests.CPUMilli < 0 || req.Workload.Requests.MemBytes < 0 || req.Workload.Requests.GPU < 0 || req.Workload.Requests.NetMbps < 0 {
 		details = append(details, ErrorDetail{Field: "workload.requests", Reason: "不能为负数"})
 	}
 	if req.Gang != nil {
@@ -859,6 +859,10 @@ type nodeItem struct {
 	UsageKnown  bool                `json:"usage_known"`
 	PodCount    int                 `json:"pod_count"`
 	Topology    map[string]string   `json:"topology"`
+	// MaxPods/IPUsedPods 是 Pod IP 容量口径；MaxPods=0 表示未知（前端显示"—"）。
+	MaxPods    int64   `json:"max_pods"`
+	IPUsedPods int64   `json:"ip_used"`
+	IPUsage    float64 `json:"ip_usage_ratio"`
 }
 
 type nodeListResp struct {
@@ -891,7 +895,12 @@ func nodeList(d Deps) gin.HandlerFunc {
 				UsageKnown:  n.UsageKnown,
 				PodCount:    n.PodCount,
 				Topology:    n.Topology,
+				MaxPods:     n.MaxPods,
+				IPUsedPods:  n.IPUsedPods,
 			})
+			if n.MaxPods > 0 {
+				out[len(out)-1].IPUsage = float64(n.IPUsedPods) / float64(n.MaxPods)
+			}
 		}
 		var metricsAt *time.Time
 		if !snap.MetricsAt.IsZero() {

@@ -10,33 +10,36 @@ import (
 )
 
 // Resources 表示资源量。CPU 单位为 millicore，内存单位为 byte，
-// GPU 为整卡数（对应 Kubernetes extended resource `nvidia.com/gpu`）。
+// GPU 为整卡数（对应 Kubernetes extended resource `nvidia.com/gpu`），
+// NetMbps 为网络出口带宽（Mbps，节点注解 `kubearbiter.io/net-egress-mbps` 声明）。
+// NetMbps=0 表示"未声明=不限"：带宽维只在节点显式声明容量时才参与决策。
 // 内部一律用整数运算，不做浮点累加。
 type Resources struct {
 	CPUMilli int64 `json:"cpu_milli"`
 	MemBytes int64 `json:"mem_bytes"`
 	GPU      int64 `json:"gpu"`
+	NetMbps  int64 `json:"net_mbps"`
 }
 
 func (r Resources) Add(o Resources) Resources {
-	return Resources{CPUMilli: r.CPUMilli + o.CPUMilli, MemBytes: r.MemBytes + o.MemBytes, GPU: r.GPU + o.GPU}
+	return Resources{CPUMilli: r.CPUMilli + o.CPUMilli, MemBytes: r.MemBytes + o.MemBytes, GPU: r.GPU + o.GPU, NetMbps: r.NetMbps + o.NetMbps}
 }
 
 func (r Resources) Sub(o Resources) Resources {
-	return Resources{CPUMilli: r.CPUMilli - o.CPUMilli, MemBytes: r.MemBytes - o.MemBytes, GPU: r.GPU - o.GPU}
+	return Resources{CPUMilli: r.CPUMilli - o.CPUMilli, MemBytes: r.MemBytes - o.MemBytes, GPU: r.GPU - o.GPU, NetMbps: r.NetMbps - o.NetMbps}
 }
 
 func (r Resources) Mul(n int) Resources {
-	return Resources{CPUMilli: r.CPUMilli * int64(n), MemBytes: r.MemBytes * int64(n), GPU: r.GPU * int64(n)}
+	return Resources{CPUMilli: r.CPUMilli * int64(n), MemBytes: r.MemBytes * int64(n), GPU: r.GPU * int64(n), NetMbps: r.NetMbps * int64(n)}
 }
 
 func (r Resources) IsZero() bool {
-	return r.CPUMilli == 0 && r.MemBytes == 0 && r.GPU == 0
+	return r.CPUMilli == 0 && r.MemBytes == 0 && r.GPU == 0 && r.NetMbps == 0
 }
 
 // FitsIn 判断 r 是否不超过 o（逐维）。
 func (r Resources) FitsIn(o Resources) bool {
-	return r.CPUMilli <= o.CPUMilli && r.MemBytes <= o.MemBytes && r.GPU <= o.GPU
+	return r.CPUMilli <= o.CPUMilli && r.MemBytes <= o.MemBytes && r.GPU <= o.GPU && r.NetMbps <= o.NetMbps
 }
 
 // ---------- 集群视图 ----------
@@ -63,6 +66,12 @@ type Node struct {
 	Topology map[string]string
 	// TenantUsage 是该节点上按租户聚合的已分配资源，DRF 试算的输入。
 	TenantUsage map[string]Resources
+	// MaxPods 是节点可容纳的最大 Pod 数（≈ Pod IP 容量）：优先取注解
+	// `kubearbiter.io/max-pods`，缺省取 node.Status.Allocatable["pods"]；0 表示未知（不检查）。
+	MaxPods int64
+	// IPUsedPods 是当前占用 Pod IP 的 Pod 数（PodCount − hostNetwork Pod）。
+	// 假定新增 Pod 均占用 IP（Workload 不建模 hostNetwork）。
+	IPUsedPods int64
 }
 
 type Toleration struct {
@@ -245,11 +254,13 @@ const (
 	ReasonInsufficientCPU      ReasonCode = "INSUFFICIENT_CPU"
 	ReasonInsufficientMemory   ReasonCode = "INSUFFICIENT_MEMORY"
 	ReasonInsufficientGPU      ReasonCode = "INSUFFICIENT_GPU"
+	ReasonInsufficientNet      ReasonCode = "INSUFFICIENT_NET"
 	ReasonTaintNotTolerated    ReasonCode = "TAINT_NOT_TOLERATED"
 	ReasonNodeSelectorMismatch ReasonCode = "NODE_SELECTOR_MISMATCH"
 	ReasonAffinityMismatch     ReasonCode = "AFFINITY_MISMATCH"
 	ReasonTopologyViolation    ReasonCode = "TOPOLOGY_VIOLATION"
 	ReasonHostPortConflict     ReasonCode = "HOSTPORT_CONFLICT"
+	ReasonInsufficientIP       ReasonCode = "INSUFFICIENT_IP_CAPACITY"
 	ReasonTenantQuotaExceeded  ReasonCode = "TENANT_QUOTA_EXCEEDED"
 	ReasonNoNodeInSnapshot     ReasonCode = "NO_NODE_IN_SNAPSHOT"
 )

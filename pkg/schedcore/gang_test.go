@@ -171,9 +171,8 @@ func TestPlaceGangFilteredNodesReported(t *testing.T) {
 	}
 }
 
-// TestPlaceGangFilterReasonPriority 验证原因顺序：GPU 与内存同时不足时报内存
-// （固定顺序 CPU → GPU → 内存…等等，按 placement.go 实现为 CPU → GPU → 内存）。
-// 本例 CPU 充足、GPU 与内存都不足 → 按 CPU → GPU 的顺序应报 INSUFFICIENT_GPU。
+// TestPlaceGangFilterReasonPriority 验证原因顺序：CPU 充足、GPU 与内存都不足时，
+// 按固定顺序 CPU → 内存 → GPU → NET → IP 报 INSUFFICIENT_MEMORY。
 func TestPlaceGangFilterReasonPriority(t *testing.T) {
 	node := Node{Name: "a", Ready: true, Allocatable: Resources{CPUMilli: 8000, MemBytes: 1 * gi, GPU: 0}}
 	wl := Workload{Replicas: 1, Requests: Resources{CPUMilli: 100, MemBytes: 2 * gi, GPU: 1}}
@@ -182,7 +181,7 @@ func TestPlaceGangFilterReasonPriority(t *testing.T) {
 	if ok {
 		t.Fatal("不应通过过滤")
 	}
-	if reason != ReasonInsufficientGPU {
-		t.Fatalf("reason = %s, 想要 INSUFFICIENT_GPU（CPU 充足时 GPU 先于内存判定）", reason)
+	if reason != ReasonInsufficientMemory {
+		t.Fatalf("reason = %s, 想要 INSUFFICIENT_MEMORY（内存先于 GPU 判定）", reason)
 	}
 }

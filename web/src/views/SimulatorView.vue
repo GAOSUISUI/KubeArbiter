@@ -26,6 +26,7 @@
           <label>CPU (m)<input v-model.number="workload.cpu" type="number" min="0" step="50" /></label>
           <label>内存 (MiB)<input v-model.number="workload.mem" type="number" min="0" step="64" /></label>
           <label>GPU 卡/副本<input v-model.number="workload.gpu" type="number" min="0" step="1" /></label>
+          <label>带宽 (Mbps)<input v-model.number="workload.net" type="number" min="0" step="50" /></label>
         </div>
         <div class="field-row">
           <label class="auto"><input v-model="gangOn" type="checkbox" /> gang 成组放置</label>
@@ -424,7 +425,8 @@ const workload = reactive({
   replicas: saved.workload?.replicas ?? 1,
   cpu: saved.workload?.cpu ?? 500,
   mem: saved.workload?.mem ?? 256,
-  gpu: saved.workload?.gpu ?? 0
+  gpu: saved.workload?.gpu ?? 0,
+  net: saved.workload?.net ?? 0
 })
 const gangOn = ref(saved.gangOn ?? false)
 const gangMin = ref(saved.gangMin ?? 0)
@@ -492,11 +494,13 @@ interface Template {
   cpu: number
   mem: number
   gpu?: number
+  net?: number
 }
 
 const TEMPLATES: Template[] = [
   { key: 'web', label: 'Web 服务', desc: '3 副本 · 500m / 512Mi', name: 'web-api', namespace: 'team-a', replicas: 3, cpu: 500, mem: 512 },
   { key: 'ai-train', label: 'AI 训练（gang）', desc: '4 副本 · 1C / 2Gi / 1 卡', name: 'ai-train', namespace: 'team-a', replicas: 4, cpu: 1000, mem: 2048, gpu: 1 },
+  { key: 'video-stream', label: '视频推流', desc: '2 副本 · 500m / 512Mi / 200Mbps', name: 'video-stream', namespace: 'team-a', replicas: 2, cpu: 500, mem: 512, net: 200 },
   { key: 'batch', label: '批处理任务', desc: '1 副本 · 2C / 4Gi', name: 'batch-job', namespace: 'team-b', replicas: 1, cpu: 2000, mem: 4096 },
   { key: 'cache', label: '缓存节点', desc: '1 副本 · 1C / 1Gi', name: 'redis-cache', namespace: 'team-a', replicas: 1, cpu: 1000, mem: 1024 },
   { key: 'sidecar', label: '小 Sidecar', desc: '2 副本 · 100m / 64Mi', name: 'sidecar', namespace: 'team-c', replicas: 2, cpu: 100, mem: 64 }
@@ -674,7 +678,8 @@ async function run() {
         requests: {
           cpu_milli: workload.cpu,
           mem_bytes: workload.mem * 1024 * 1024,
-          gpu: Math.max(0, Math.round(workload.gpu || 0))
+          gpu: Math.max(0, Math.round(workload.gpu || 0)),
+          net_mbps: Math.max(0, Math.round(workload.net || 0))
         }
       },
       tenant_id: tenantId.value || undefined,
@@ -712,6 +717,7 @@ function applyTemplate(t: Template) {
   workload.cpu = t.cpu
   workload.mem = t.mem
   workload.gpu = t.gpu ?? 0
+  workload.net = t.net ?? 0
   if (t.key === 'ai-train') {
     gangOn.value = true
     gangMin.value = t.replicas
