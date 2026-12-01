@@ -23,6 +23,9 @@
         <option value="WARN">告警</option>
         <option value="INFO">提示</option>
       </select>
+      <select v-model="filters.range">
+        <option v-for="r in RANGES" :key="r.value" :value="r.value">{{ r.label }}</option>
+      </select>
       <label class="auto"><input v-model="autoRefresh" type="checkbox" /> 30s 自动刷新</label>
       <span v-if="loading" class="small muted">刷新中…</span>
       <span v-else-if="updatedAt" class="small muted">更新于 {{ updatedAt.toLocaleTimeString() }}</span>
@@ -183,7 +186,23 @@ import {
 } from '../api'
 import { toastBad, toastOk } from '../lib/feedback'
 
-const filters = reactive({ status: 'OPEN', type: '', severity: '' })
+const filters = reactive({ status: 'OPEN', type: '', severity: '', range: '' })
+
+const RANGES = [
+  { label: '全部时间', value: '' },
+  { label: '近 24 小时', value: '24h' },
+  { label: '近 7 天', value: '7d' },
+  { label: '近 30 天', value: '30d' }
+]
+
+const RANGE_HOURS: Record<string, number> = { '24h': 24, '7d': 24 * 7, '30d': 24 * 30 }
+
+// 按首次发现时间过滤（后端不支持时间参数，前端本地筛选）
+function withinRange(iso?: string | null): boolean {
+  if (!filters.range || !iso) return true
+  const spanMs = (RANGE_HOURS[filters.range] || 0) * 3600 * 1000
+  return Date.now() - new Date(iso).getTime() <= spanMs
+}
 const items = ref<Incident[]>([])
 const selected = ref<IncidentDetail | null>(null)
 const loading = ref(false)
@@ -220,10 +239,11 @@ async function poll() {
       severity: filters.severity,
       limit: 100
     })
-    items.value = page.items || []
+    items.value = (page.items || []).filter(item => withinRange(item.first_seen))
     updatedAt.value = new Date()
     if (selected.value && !items.value.some(item => item.id === selected.value?.id)) {
-      selected.value = null
+      const stillExists = (page.items || []).some(item => item.id === selected.value?.id)
+      if (!stillExists) selected.value = null
     }
   } catch (e: any) {
     error.value = e?.message || String(e)

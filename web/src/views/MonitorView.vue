@@ -26,15 +26,15 @@
       {{ overview.metrics_at ? new Date(overview.metrics_at).toLocaleString() : '无' }}。
     </div>
 
-    <div v-if="loading && !overview" class="grid-3">
-      <div v-for="i in 3" :key="'msk-' + i" class="stat">
+    <div v-if="loading && !overview" class="grid-4">
+      <div v-for="i in 4" :key="'msk-' + i" class="stat">
         <div class="sk" style="width: 45%; margin-bottom: 12px"></div>
         <div class="sk" style="height: 26px; width: 60%"></div>
       </div>
     </div>
 
     <template v-else-if="overview">
-      <div class="grid-3">
+      <div class="grid-4">
         <div class="stat">
           <div class="label">节点就绪</div>
           <div class="value">{{ overview.cluster.nodes_ready }} / {{ overview.cluster.nodes_total }}</div>
@@ -53,6 +53,11 @@
           <div class="label">内存使用率</div>
           <div class="value">{{ ratio(overview.cluster.mem_usage_bytes, overview.cluster.mem_alloc_bytes) }}</div>
           <div class="sub">{{ gib(overview.cluster.mem_usage_bytes) }} / {{ gib(overview.cluster.mem_alloc_bytes) }} GiB</div>
+        </div>
+        <div class="stat">
+          <div class="label">等待任务</div>
+          <div class="value">{{ waitingTasks == null ? '—' : waitingTasks }}</div>
+          <div class="sub">待审批 / 队列中 / 运行中</div>
         </div>
         <div class="stat">
           <div class="label">开放事件</div>
@@ -232,6 +237,9 @@ const loading = ref(false)
 const error = ref('')
 const autoRefresh = ref(true)
 const updatedAt = ref<Date | null>(null)
+const waitingTasks = ref<number | null>(null)
+
+const ACTIVE_TASK_STATUS = new Set(['PENDING', 'PENDING_APPROVAL', 'QUEUED', 'RUNNING'])
 
 const trendEl = ref<HTMLElement | null>(null)
 const healthEl = ref<HTMLElement | null>(null)
@@ -258,6 +266,7 @@ async function poll() {
     overview.value = ov
     series.value = se
     updatedAt.value = new Date()
+    void loadWaitingTasks()
     await nextTick()
     drawTrend()
     drawHealth()
@@ -266,6 +275,15 @@ async function poll() {
     error.value = e?.message || String(e)
   } finally {
     loading.value = false
+  }
+}
+
+async function loadWaitingTasks() {
+  try {
+    const page = await api.tasks({ limit: 200 })
+    waitingTasks.value = (page.items || []).filter(task => ACTIVE_TASK_STATUS.has(task.status)).length
+  } catch {
+    waitingTasks.value = null
   }
 }
 
