@@ -98,36 +98,16 @@
         </button>
       </h3>
 
-      <div class="grid-2">
-        <div class="kv">
-          <span class="k">事件 ID</span><span class="mono small">{{ selected.id }}</span>
-          <span class="k">范围 / 对象</span><span>{{ scopeLabel(selected.namespace) }} / {{ selected.target }}</span>
-          <span class="k">首次发现</span><span>{{ fmtTime(selected.first_seen) }}</span>
-          <span class="k">恢复时间</span><span>{{ fmtTime(selected.resolved_at) }}</span>
-          <span class="k">诊断时间</span><span>{{ fmtTime(selected.diagnosis?.created_at) }}</span>
-        </div>
-        <div>
-          <h4 class="section-title">诊断推断</h4>
-          <div v-if="selected.diagnosis?.inferences?.length" class="stack-sm">
-            <div v-for="(inf, i) in selected.diagnosis.inferences" :key="'inf-' + i" class="inference">
-              <div style="display: flex; align-items: center; gap: 8px">
-                <strong>{{ inf.root_cause }}</strong>
-                <span class="chip" :class="confidenceTone(inf.confidence)">{{ inf.confidence }}</span>
-              </div>
-              <ul v-if="inf.evidence?.length" class="small">
-                <li v-for="(ev, j) in inf.evidence" :key="'ev-' + j">{{ ev }}</li>
-              </ul>
-              <p v-if="inf.counter_evidence?.length" class="small muted" style="margin: 4px 0 0">
-                反证：{{ inf.counter_evidence.join('；') }}
-              </p>
-            </div>
-          </div>
-          <p v-else class="muted small">暂无诊断推断</p>
-        </div>
+      <div class="kv">
+        <span class="k">事件 ID</span><span class="mono small">{{ selected.id }}</span>
+        <span class="k">范围 / 对象</span><span>{{ scopeLabel(selected.namespace) }} / {{ selected.target }}</span>
+        <span class="k">首次发现</span><span>{{ fmtTime(selected.first_seen) }}</span>
+        <span class="k">恢复时间</span><span>{{ fmtTime(selected.resolved_at) }}</span>
+        <span class="k">诊断时间</span><span>{{ fmtTime(selected.diagnosis?.created_at) }}</span>
       </div>
 
       <h4 class="section-title">观测事实</h4>
-      <table>
+      <table v-if="selected.diagnosis?.facts?.length">
         <thead>
           <tr>
             <th>阶段</th>
@@ -138,7 +118,7 @@
           </tr>
         </thead>
         <tbody>
-          <tr v-for="(fact, i) in selected.diagnosis?.facts || []" :key="'fact-' + i">
+          <tr v-for="(fact, i) in selected.diagnosis.facts" :key="'fact-' + i">
             <td><span class="chip">{{ fact.stage }}</span></td>
             <td class="small">{{ fmtTime(fact.at) }}</td>
             <td class="small">{{ fact.object || '—' }}</td>
@@ -147,7 +127,24 @@
           </tr>
         </tbody>
       </table>
-      <p v-if="!selected.diagnosis?.facts?.length" class="empty">暂无事实记录</p>
+      <p v-else class="empty">暂无事实记录</p>
+
+      <h4 class="section-title">诊断推断</h4>
+      <div v-if="selected.diagnosis?.inferences?.length" class="stack-sm">
+        <div v-for="(inf, i) in selected.diagnosis.inferences" :key="'inf-' + i" class="inference">
+          <div style="display: flex; align-items: center; gap: 8px">
+            <strong>{{ inf.root_cause }}</strong>
+            <span class="chip" :class="confidenceTone(inf.confidence)">{{ inf.confidence }}</span>
+          </div>
+          <ul v-if="inf.evidence?.length" class="small">
+            <li v-for="(ev, j) in inf.evidence" :key="'ev-' + j">{{ ev }}</li>
+          </ul>
+          <p v-if="inf.counter_evidence?.length" class="small muted" style="margin: 4px 0 0">
+            反证：{{ inf.counter_evidence.join('；') }}
+          </p>
+        </div>
+      </div>
+      <p v-else class="muted small">暂无诊断推断</p>
 
       <h4 class="section-title">恢复动作</h4>
       <p v-if="!selected.recovery_actions?.length" class="muted small">

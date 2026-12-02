@@ -17,7 +17,8 @@
 | Kubernetes 集群（kubeadm） | v1.37.2，4 节点 | 2026-12-01 | `kubectl get nodes` → ka-cp1（control-plane）/ ka-w1 / ka-w2 / ka-w3 均 Ready，v1.37.2 |
 | containerd | 2.2.1 | 2026-11-23 | 节点 `CONTAINER-RUNTIME` 列 → `containerd://2.2.1` |
 | Flannel | v0.28.11 | 2026-12-01 | `kubectl -n kube-flannel get ds` → 4/4 READY |
-| arbiter-api 镜像 | `docker.io/kubearbiter/arbiter-api:0.9.15`（单层 OCI，内嵌 Vue 控制台 + AIOps 底座 + 负载预测 + GPU/gang 调度 + 网络带宽/IP 容量；修复「提交执行」携带 workload 参数全为 0 与快照哈希误判 DECISION_STALE，manifest `sha256:37f2fa34c27d30b2fb7924fce7d63a3e2543d255c7011ead298c74163723744b`） | 2026-12-02 | 四节点 ctr import 后**先执行 0007 迁移**再 `kubectl set image` 滚动更新成功，Pod Running，API 200；E2E：模拟 → apply（等待 20s 跨过指标周期后仍可提交）→ 任务 params 中 `replicas=2 / cpu_milli=500 / gpu=1 / mem_bytes=536870912` 均有真实值 |
+| arbiter-api 镜像 | `docker.io/kubearbiter/arbiter-api:0.9.16`（单层 OCI，内嵌 Vue 控制台 + AIOps 底座 + 负载预测 + GPU/gang 调度 + 网络带宽/IP 容量；异常事件详情改为「基本信息 → 观测事实 → 诊断推断 → 恢复动作」，manifest `sha256:31bdca1541dd3d997958fc2f81420d22c22b5614510a94ff2a8886acb5dbcb1c`） | 2026-12-02 | 四节点 ctr import（manifest 一致）→ `kubectl -n kubearbiter set image deploy/arbiter-api` 滚动完成，Pod Running，API 200，`/assets/IncidentsView-XarTfCEb.js` 可访问；同日修复 ka-w3 `cni0` 残留地址后，`IMAGE_PULL_BACKOFF` 事件于 04:44:35Z 自动 RESOLVED，健康分回到 100 |
+| 上一版镜像 | `docker.io/kubearbiter/arbiter-api:0.9.15`，manifest `sha256:37f2fa34c27d30b2fb7924fce7d63a3e2543d255c7011ead298c74163723744b`，2026-12-02 部署 | 2026-12-02 | 修复快照哈希误判 `DECISION_STALE`：`Hash(snap)` 剔除 `Usage/UsageKnown` 与 `TakenAt`，只保留结构性状态；E2E 等待 20 秒跨过指标周期后 apply 仍成功 |
 | 上一版镜像 | `docker.io/kubearbiter/arbiter-api:0.9.14`，manifest `sha256:380ec96e2f74d46ecc0a7e31bca539b9819db8b652162927a5228f17da07eaa2`，2026-12-02 部署 | 2026-12-02 | `placement_decisions` 增加 `workload_spec JSONB`（迁移 0007）：此前只存 workload 名字/命名空间，读回时 replicas/requests 全为 0，审批面板与执行器拿不到真实资源需求 |
 | 更早版本 | `docker.io/kubearbiter/arbiter-api:0.9.13`，manifest `sha256:23bb68dac587a43337cb7a327d67aa91ee642b6065144b3c6747d1c1fb5f9c19`，2026-12-01 部署 | 2026-12-01 | 贡献算式因数精度提升——权重 1 位小数、得分 4 位小数，算式可肉眼核对 |
 | 更早版本（0.9.7–0.9.12） | 0.9.12 `sha256:4c0117b8…`（贡献条与悬浮提示统一两位小数）；0.9.11 `sha256:bf7291cc…`（条形图分数 toFixed(2)）；0.9.10 `sha256:14c58b48…`（修复 NodesView 缺 `pct` 导入的整页白屏、模拟页两栏等高）；0.9.9 `sha256:4b47fb0d…`（大盘 8 卡、异常事件时间筛选、镜像引用带 `docker.io` 前缀）；0.9.8 `sha256:fade888f…`（等待任务卡与时间筛选，导入曾因缺前缀 ImagePullBackOff）；0.9.7 `sha256:b7e6b07f…`（P4 网络维 E2E：INSUFFICIENT_NET、max_pods/ip_used/net_mbps） | 2026-11-27 ~ 12-01 | 详见 `git log`；0.9.7 部署前已执行 0004/0005/0006 迁移 |
@@ -28,6 +29,7 @@
 > Python 说明：安装到 `%LOCALAPPDATA%\Programs\Python\Python313\`，仅用于 `scripts/analysis/` 离线统计，不参与服务构建与部署。
 > 数据库迁移：0001–0006 于 2026-11-27 前完成；**0007（`workload_spec JSONB`）于 2026-12-02 在 `kubearbiter/postgres-0` 内执行**（`kubectl exec ... psql`，输出 `ALTER TABLE`），必须先于 0.9.14+ 镜像滚动，否则新代码查询该列会报错。
 > 执行语义：`PLACEMENT_APPLY` 不创建 workload，目标 Deployment 必须已存在；执行器只做 dry-run 校验 + nodeAffinity 注入。E2E 验证：`team-c/sidescar` 注入 `kubernetes.io/hostname In [ka-w3]` 后，新副本被调度到 ka-w3。
+> 集群 CNI（2026-12-02）：ka-w3 的 `cni0` 残留旧网段 `10.244.1.1/24`，与 flannel `FLANNEL_SUBNET=10.244.3.1/24` 冲突，新 Pod 一直 `ContainerCreating`（`FailedCreatePodSandBox ... "cni0" already has an IP address different from 10.244.3.1/24`）；原地改为 `10.244.3.1/24` 并重建卡住的 Pod 后恢复，非 arbiter 代码问题。
 
 ## 2. Go 模块（实际解析版本）
 
