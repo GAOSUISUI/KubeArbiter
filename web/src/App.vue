@@ -75,14 +75,14 @@ import { toastOk, toastWarn } from './lib/feedback'
 import { openPalette } from './lib/palette'
 
 const nav = [
-  { path: '/simulator', label: '模拟工作台' },
-  { path: '/fairness', label: '公平性与历史' },
-  { path: '/policies', label: '策略管理' },
-  { path: '/nodes', label: '节点与容量' },
-  { path: '/tasks', label: '任务与审计' },
   { path: '/monitor', label: '监控大盘' },
-  { path: '/forecast', label: '预测与容量' },
+  { path: '/nodes', label: '节点与容量' },
+  { path: '/simulator', label: '模拟工作台' },
+  { path: '/tasks', label: '任务与审计' },
   { path: '/incidents', label: '异常事件' },
+  { path: '/policies', label: '策略管理' },
+  { path: '/fairness', label: '公平性与历史' },
+  { path: '/forecast', label: '容量预测' },
   { path: '/slo', label: 'SLO 治理' }
 ]
 

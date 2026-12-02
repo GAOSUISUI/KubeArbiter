@@ -1,7 +1,7 @@
 <template>
   <div class="stack">
     <div class="page-head">
-      <h2>预测与容量</h2>
+      <h2>容量预测</h2>
       <p class="muted small" style="margin: 0">
         基于近期指标的线性外推：预测点、置信带与耗尽时间估计，外加 request 与实际用量的配额调优建议。
         所有输出仅作建议，不会自动执行任何变更。

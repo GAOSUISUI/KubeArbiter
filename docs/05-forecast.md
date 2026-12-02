@@ -1,6 +1,6 @@
 # 负载预测与容量规划（P2）
 
-本文描述预测能力的口径：负载外推算法、资源耗尽预警、配额调优建议（rightsizing）与前端"预测与容量"页。实现位于 `internal/forecast`、`internal/decision/metrics`、`internal/aiops` 与 `internal/api`。
+本文描述预测能力的口径：负载外推算法、资源耗尽预警、配额调优建议（rightsizing）与前端"容量预测"页。实现位于 `internal/forecast`、`internal/decision/metrics`、`internal/aiops` 与 `internal/api`。
 
 ## 1. 数据流
 
@@ -69,7 +69,7 @@ aiops.Detector（30s）──外推──► NODE_FORECAST_EXHAUST 事件 + 健�
 
 ## 6. 前端
 
-"预测与容量"页（`/forecast`，快捷键 `g` 然后 `c`）：
+"容量预测"页（`/forecast`，快捷键 `g` 然后 `c`）：
 
 - 视野切换（15m/30m/1h/3h）；集群与单节点切换查看历史实线 + 预测虚线 + 置信带阴影。
 - 节点预测明细表：置信度、当前占用、R²、斜率、90%/100% 耗尽时间。
