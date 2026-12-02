@@ -5,7 +5,7 @@ import { createRouter, createWebHashHistory } from 'vue-router'
 export default createRouter({
   history: createWebHashHistory(),
   routes: [
-    { path: '/', redirect: '/simulator' },
+    { path: '/', redirect: '/monitor' },
     { path: '/simulator', component: () => import('./views/SimulatorView.vue'), meta: { title: '模拟工作台' } },
     { path: '/fairness', component: () => import('./views/FairnessView.vue'), meta: { title: '公平性与历史' } },
     { path: '/policies', component: () => import('./views/PoliciesView.vue'), meta: { title: '策略管理' } },
