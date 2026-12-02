@@ -211,7 +211,7 @@ func (s *PGStore) GetPolicy(ctx context.Context, id string) (Policy, bool, error
 
 func (s *PGStore) ListDecisions(ctx context.Context, f DecisionFilter) ([]PlacementDecision, error) {
 	q := `
-		SELECT id::text, workload, namespace, tenant_id::text, policy_id::text,
+		SELECT id::text, workload, namespace, workload_spec, tenant_id::text, policy_id::text,
 		       status, chosen_node, degraded, snapshot_hash, scores, filtered, evidence, created_at
 		FROM placement_decisions
 		WHERE ($1::uuid IS NULL OR tenant_id = $1::uuid)
@@ -239,7 +239,7 @@ func (s *PGStore) GetDecision(ctx context.Context, id string) (PlacementDecision
 		return PlacementDecision{}, false, nil
 	}
 	q := `
-		SELECT id::text, workload, namespace, tenant_id::text, policy_id::text,
+		SELECT id::text, workload, namespace, workload_spec, tenant_id::text, policy_id::text,
 		       status, chosen_node, degraded, snapshot_hash, scores, filtered, evidence, created_at
 		FROM placement_decisions WHERE id = $1`
 	d, err := scanDecision(s.pool.QueryRow(ctx, q, id))
@@ -274,14 +274,23 @@ func (s *PGStore) CreateDecision(ctx context.Context, in PlacementDecision) (Pla
 	if in.PolicyID != "" {
 		policyID = in.PolicyID
 	}
+	// 完整 workload 规格单独存 JSONB；旧行该列为 NULL，读回时回退 name/namespace 重建。
+	var workloadSpec any
+	if in.Workload != nil {
+		b, err := json.Marshal(in.Workload)
+		if err != nil {
+			return PlacementDecision{}, fmt.Errorf("序列化 workload_spec: %w", err)
+		}
+		workloadSpec = b
+	}
 	q := `
 		INSERT INTO placement_decisions
-		    (workload, namespace, tenant_id, policy_id, status, chosen_node,
+		    (workload, namespace, workload_spec, tenant_id, policy_id, status, chosen_node,
 		     degraded, snapshot_hash, scores, filtered, evidence)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
 		RETURNING id::text, created_at`
 	err = s.pool.QueryRow(ctx, q,
-		workload, namespace, in.TenantID, policyID, string(in.Status), in.ChosenNode,
+		workload, namespace, workloadSpec, in.TenantID, policyID, string(in.Status), in.ChosenNode,
 		in.Degraded, in.SnapshotHash, scores, filtered, evidence,
 	).Scan(&in.ID, &in.CreatedAt)
 	if err != nil {
@@ -299,15 +308,25 @@ func scanDecision(row scannable) (PlacementDecision, error) {
 	var (
 		d                          PlacementDecision
 		workload, namespace        string
+		workloadSpec               []byte
 		tenantID, policyID, chosen *string
 		status                     string
 		scores, filtered, evidence []byte
 	)
-	if err := row.Scan(&d.ID, &workload, &namespace, &tenantID, &policyID,
+	if err := row.Scan(&d.ID, &workload, &namespace, &workloadSpec, &tenantID, &policyID,
 		&status, &chosen, &d.Degraded, &d.SnapshotHash, &scores, &filtered, &evidence, &d.CreatedAt); err != nil {
 		return PlacementDecision{}, err
 	}
-	d.Workload = &WorkloadSpec{Name: workload, Namespace: namespace}
+	if len(workloadSpec) > 0 {
+		ws := WorkloadSpec{}
+		if err := json.Unmarshal(workloadSpec, &ws); err != nil {
+			return PlacementDecision{}, fmt.Errorf("解析 workload_spec: %w", err)
+		}
+		d.Workload = &ws
+	} else {
+		// 0007 之前的旧行：只有名字与命名空间，数值字段不可得。
+		d.Workload = &WorkloadSpec{Name: workload, Namespace: namespace}
+	}
 	d.Status = schedcore.Status(status)
 	d.TenantID = tenantID
 	d.ChosenNode = chosen

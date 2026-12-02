@@ -55,20 +55,30 @@ func TestHashIgnoresTakenAt(t *testing.T) {
 	}
 }
 
-func TestHashIncludesUsage(t *testing.T) {
+func TestHashExcludesUsage(t *testing.T) {
 	n := nodeView("ka-w1", true, 4000, 8<<30, 3, "z1")
 	h1, err := Hash(capacity.Snapshot{Nodes: []capacity.NodeView{n}})
 	if err != nil {
 		t.Fatalf("计算哈希失败: %v", err)
 	}
-	// 实际用量是决策输入，必须进入哈希，否则同一份快照无法区分 load 维度差异。
+	// 实时用量（5m EWMA）每个指标刷新周期都在变，不参与哈希：哈希表达结构性状态，
+	// 用量只影响打分不影响可放置性。否则 DECISION_STALE 会在每个指标周期后必然触发。
 	n.Usage = schedcore.Resources{CPUMilli: 900, MemBytes: 1 << 30}
 	n.UsageKnown = true
 	h2, err := Hash(capacity.Snapshot{Nodes: []capacity.NodeView{n}})
 	if err != nil {
 		t.Fatalf("计算哈希失败: %v", err)
 	}
-	if h1 == h2 {
-		t.Fatal("用量变化后哈希应变化")
+	if h1 != h2 {
+		t.Fatal("实时用量变化不应改变哈希")
+	}
+	// 结构性变化（Pod 数/请求量）仍应改变哈希。
+	n.PodCount = 9
+	h3, err := Hash(capacity.Snapshot{Nodes: []capacity.NodeView{n}})
+	if err != nil {
+		t.Fatalf("计算哈希失败: %v", err)
+	}
+	if h3 == h1 {
+		t.Fatal("结构性状态变化后哈希应变化")
 	}
 }

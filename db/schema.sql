@@ -87,6 +87,7 @@ CREATE TABLE placement_decisions (
     id            uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     workload      varchar(253) NOT NULL,
     namespace     varchar(63)  NOT NULL,
+    workload_spec jsonb,                            -- 完整 WorkloadSpec（0007）；NULL=旧行，回退 name/namespace
     tenant_id     uuid REFERENCES tenants(id) ON DELETE SET NULL,
     policy_id     uuid REFERENCES policies(id) ON DELETE SET NULL,
     status        varchar(16)  NOT NULL CHECK (status IN ('OK','NO_CANDIDATE')),
